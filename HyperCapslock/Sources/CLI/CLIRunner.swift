@@ -47,6 +47,7 @@ enum CLIRunner {
     executablePath: String? = nil,
     homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
     validationEnvironment: ValidationEnvironment = .live,
+    sandboxed: Bool = AgentSandbox.isActive,
     pinger: Pinger = { dir, timeout in ReloadIPC.ping(dataDirectory: dir, timeout: timeout) },
     reloadRequester: ReloadRequester = { dir, mHash, aHash, timeout in
       ReloadIPC.requestReload(
@@ -110,6 +111,14 @@ enum CLIRunner {
       return 0
     }
 
+    // In an agent's sandbox the app cannot be reached, the data directory
+    // cannot be written, and installed apps / input sources read wrong
+    // (`AgentSandbox`): refuse what depends on them, skip those checks.
+    if sandboxed, AgentSandbox.refusedSubcommands.contains(subcommand) {
+      return emitError(AgentSandbox.refusal(for: subcommand), json: jsonMode, stdout: writeStdout, stderr: writeStderr)
+    }
+    let validationEnvironment = sandboxed ? .offline : validationEnvironment
+
     switch subcommand {
     case "info":
       return handleInfo(
@@ -117,6 +126,7 @@ enum CLIRunner {
         skillDir: skillDirectory,
         exePath: executablePath,
         json: jsonMode,
+        sandboxed: sandboxed,
         pinger: pinger,
         stdout: writeStdout
       )
@@ -131,7 +141,7 @@ enum CLIRunner {
       return handleListInputSources(json: jsonMode, stdout: writeStdout)
 
     case "validate":
-      return handleValidate(
+      let code = handleValidate(
         args: subArgs,
         dataDir: dataDir,
         env: validationEnvironment,
@@ -139,6 +149,10 @@ enum CLIRunner {
         stdout: writeStdout,
         stderr: writeStderr
       )
+      if sandboxed && !jsonMode {
+        writeStdout("Note: running inside a sandbox, so whether apps and input sources are installed was not checked.\n")
+      }
+      return code
 
     case "apply":
       return handleApply(
@@ -239,6 +253,8 @@ enum CLIRunner {
     let bundledSkillDir: String
     let skillPathEn: String
     let skillPathZh: String
+    /// The CLI ran in a sandbox, so `runningInstance` is unknown, not "not running".
+    let sandboxed: Bool
     let runningInstance: RunningInstance
   }
 
@@ -247,6 +263,7 @@ enum CLIRunner {
     skillDir: URL?,
     exePath: String?,
     json: Bool,
+    sandboxed: Bool,
     pinger: Pinger,
     stdout: (String) -> Void
   ) -> Int32 {
@@ -259,7 +276,7 @@ enum CLIRunner {
     let appConfigURL = dataDir.appendingPathComponent("app_config.yml")
     let backupManager = ConfigBackupManager(dataDirectory: dataDir)
     let backups = backupManager.listBackups()
-    let pong = pinger(dataDir, 0.35)
+    let pong = sandboxed ? nil : pinger(dataDir, 0.35)
 
     let running: InfoOutput.RunningInstance = {
       if let pong {
@@ -271,7 +288,7 @@ enum CLIRunner {
           customActionsCount: pong.customActionsCount
         )
       }
-      return .init(running: false)
+      return .init(running: false, status: sandboxed ? "unknown (sandboxed)" : nil)
     }()
 
     let info = InfoOutput(
@@ -287,6 +304,7 @@ enum CLIRunner {
       bundledSkillDir: resolvedSkillDir.path,
       skillPathEn: resolvedSkillDir.appendingPathComponent("SKILL.md").path,
       skillPathZh: resolvedSkillDir.appendingPathComponent("SKILL.zh.md").path,
+      sandboxed: sandboxed,
       runningInstance: running
     )
 
@@ -305,6 +323,9 @@ enum CLIRunner {
       ]
       if let pid = info.runningInstance.pid {
         lines.append("Live instance:   running (pid=\(pid), status=\(info.runningInstance.status ?? "unknown"), mappings=\(info.runningInstance.mappingsCount ?? 0), customActions=\(info.runningInstance.customActionsCount ?? 0))")
+      } else if sandboxed {
+        lines.append("Live instance:   unknown — this command runs inside a sandbox, which hides the running app;")
+        lines.append("                 apply, reload, rollback, install-skill and list-input-sources have to run outside it")
       } else {
         lines.append("Live instance:   not running for this data directory")
       }

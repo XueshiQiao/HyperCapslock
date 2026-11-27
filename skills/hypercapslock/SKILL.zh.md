@@ -85,6 +85,11 @@ HyperCapslock 是一款原生 macOS 菜单栏应用，通过 `hidutil` 将物理
 | `cli install-skill [--target all\|claude\|codex\|cursor\|antigravity\|windsurf\|cline\|copilot]` | 将应用内置的技能包安装到 `~/.agents/skills/hypercapslock` 并创建对应本地 AI 编程助手的软链接。 |
 | `cli prompt [--lang zh\|en]` | 输出带本机实时运行路径的中/英文 AI 引导提示词。 |
 
+### 沙箱
+如果你的命令在沙箱里运行（Codex 默认如此，Cursor、Claude Code 也可以开启），读文件可以照常进行：本文件、YAML 配置、备份，以及 `cli info`、`list-keys`、`list-builtins`、`validate`、`backups`、`prompt`。在沙箱里 `cli info` 看不到正在运行的应用，会显示「unknown」；`cli validate` 会跳过「应用和输入法是否已安装」的检查。
+
+`cli apply`、`reload`、`rollback`、`install-skill`、`list-input-sources` 在沙箱里会直接拒绝并说明原因，不会改动任何东西：前四个要写工作区之外的文件并通知正在运行的应用；在沙箱里 macOS 会藏起部分输入法。请把这几条命令放到沙箱外运行：在 Codex 里为这一条命令申请提升权限（escalated permissions）；在其他 Agent 里请用户批准在沙箱外运行。不要改用直接编辑 YAML 的方式绕过。
+
 ---
 
 ## 标准四步工作流（Golden Workflow）

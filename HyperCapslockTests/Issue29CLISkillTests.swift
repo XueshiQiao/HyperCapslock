@@ -606,4 +606,97 @@ final class Issue29CLISkillTests: XCTestCase {
     )
     XCTAssertTrue(uiTestPreset.isDismissed)
   }
+
+  // MARK: - Agent Sandbox
+
+  /// In an agent's sandbox the app cannot be signalled, the data directory cannot be
+  /// written and the input-source list is incomplete: those subcommands refuse before
+  /// touching anything, with a message that says to run them outside the sandbox.
+  func testInASandboxWritingAndInputSourceCommandsRefuseWithoutTouchingAnything() throws {
+    let dataDir = tempDir.appendingPathComponent("data", isDirectory: true)
+    try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+    let staged = tempDir.appendingPathComponent("staged.yml")
+    try "actions: []\nmappings: []\n".write(to: staged, atomically: true, encoding: .utf8)
+    let home = tempDir.appendingPathComponent("home", isDirectory: true)
+
+    var reloadCalls = 0
+    var pings = 0
+    for args in [["apply", "--mappings", staged.path], ["reload"], ["rollback", "--latest"],
+                 ["install-skill"], ["list-input-sources"]] {
+      var out = ""
+      var err = ""
+      let code = CLIRunner.execute(
+        arguments: ["cli"] + args + ["--data-dir", dataDir.path],
+        homeDirectory: home,
+        validationEnvironment: .offline,
+        sandboxed: true,
+        pinger: { _, _ in pings += 1; return nil },
+        reloadRequester: { _, _, _, _ in reloadCalls += 1; return nil },
+        writeStdout: { out += $0 },
+        writeStderr: { err += $0 }
+      )
+      XCTAssertEqual(code, 1, args.joined(separator: " "))
+      XCTAssertTrue(err.contains("outside the sandbox"), err)
+      XCTAssertTrue(err.contains("Nothing was changed"), err)
+    }
+    XCTAssertEqual(reloadCalls, 0)
+    XCTAssertEqual(pings, 0)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: dataDir.appendingPathComponent("action_mappings.yml").path))
+    XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent(".agents").path))
+  }
+
+  /// `info` says the running app is unknown instead of "not running", and `validate`
+  /// skips the installed-app / input-source lookups the sandbox would answer wrongly.
+  func testInASandboxInfoSaysUnknownAndValidateSkipsHostLookups() throws {
+    let dataDir = tempDir.appendingPathComponent("data", isDirectory: true)
+    try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+    let mappings = """
+    actions:
+      - id: "11111111-2222-3333-4444-555555555555"
+        name: "Open Some App"
+        action:
+          kind: open_app
+          bundle_id: "com.example.not-installed"
+    mappings: []
+    """
+    try mappings.write(to: dataDir.appendingPathComponent("action_mappings.yml"), atomically: true, encoding: .utf8)
+    var lookups = 0
+    let everythingMissing = ValidationEnvironment(
+      isInputSourceInstalled: { _ in lookups += 1; return false },
+      isAppBundleInstalled: { _ in lookups += 1; return false }
+    )
+    var pings = 0
+    var out = ""
+
+    XCTAssertEqual(CLIRunner.execute(
+      arguments: ["cli", "info", "--data-dir", dataDir.path],
+      sandboxed: true,
+      pinger: { _, _ in pings += 1; return nil },
+      writeStdout: { out += $0 }, writeStderr: { _ in }
+    ), 0)
+    XCTAssertTrue(out.contains("Live instance:   unknown"), out)
+    XCTAssertEqual(pings, 0)
+
+    out = ""
+    XCTAssertEqual(CLIRunner.execute(
+      arguments: ["cli", "validate", "--data-dir", dataDir.path],
+      validationEnvironment: everythingMissing,
+      sandboxed: true,
+      writeStdout: { out += $0 }, writeStderr: { _ in }
+    ), 0, out)
+    XCTAssertEqual(lookups, 0)
+    XCTAssertFalse(out.contains("was not found on this Mac"), out)
+    XCTAssertTrue(out.contains("running inside a sandbox"), out)
+
+    // Outside a sandbox the same lookups run and report the missing app.
+    out = ""
+    _ = CLIRunner.execute(
+      arguments: ["cli", "validate", "--data-dir", dataDir.path],
+      validationEnvironment: everythingMissing,
+      sandboxed: false,
+      writeStdout: { out += $0 }, writeStderr: { _ in }
+    )
+    XCTAssertGreaterThan(lookups, 0)
+    XCTAssertTrue(out.contains("was not found on this Mac"), out)
+  }
 }

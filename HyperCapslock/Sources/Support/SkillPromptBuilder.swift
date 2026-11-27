@@ -90,7 +90,8 @@ enum SkillPromptBuilder {
       1. 先完整阅读 "\(skillDocPath)"（并按需查阅同目录 references/ 下的参考文档），掌握 YAML 结构、JS keyCode 键码表、15 个内置动作 ID 及安全约束。
       2. 运行 "\(cliPath)" cli --data-dir "\(configDirPath)" info --json（以及 list-keys、list-builtins、list-input-sources）查看当前状态与已有配置。
       3. 修改配置时，先用 cli validate 预检，再通过 "\(cliPath)" cli --data-dir "\(configDirPath)" apply ...（或直接编辑后运行 cli reload）热加载生效；系统会自动在 backups/ 下保留带时间戳与 UUID 的历史备份（支持 cli backups / cli rollback 回滚）。
-      4. 若下方“我的需求”已填写具体指令，请直接按该需求分析或执行；若为空，请先读取我当前的配置并简要告知准备就绪，然后询问我想添加或修改哪些快捷键。
+      4. 如果你的命令在沙箱里运行：读文件、info、validate 在沙箱里就能做；apply、reload、rollback、list-input-sources 必须在沙箱外运行（要写配置、通知正在运行的应用，或者在沙箱里读到的输入法不全），请为这几条命令申请在沙箱外运行。
+      5. 若下方“我的需求”已填写具体指令，请直接按该需求分析或执行；若为空，请先读取我当前的配置并简要告知准备就绪，然后询问我想添加或修改哪些快捷键。
       """
       let requestLine = filledRequest.map { "我的需求：\($0)" } ?? "我的需求："
       return header + "\n\n" + requestLine
@@ -107,7 +108,8 @@ enum SkillPromptBuilder {
       1. Read "\(skillDocPath)" first (and any needed files in its sibling references/ folder) for the exact YAML schema, JS keyCodes, 15 built-in action IDs, and safety rules.
       2. Inspect the current setup using "\(cliPath)" cli --data-dir "\(configDirPath)" info --json (plus list-keys, list-builtins, and list-input-sources as needed).
       3. Always pre-flight validate edits with cli validate and apply live via "\(cliPath)" cli --data-dir "\(configDirPath)" apply ... (or cli reload), which hot-reloads the running app and saves timestamp+UUID backups in backups/ (recoverable via cli backups / cli rollback).
-      4. If "My request" below contains a specific instruction, carry it out directly; if it is blank, read my current configuration first, confirm you are ready, and ask what CapsLock shortcuts or settings I want to add or change.
+      4. If your commands run in a sandbox: reading files, info and validate work inside it; apply, reload, rollback and list-input-sources must run outside it (they write the config, signal the running app, or see an incomplete input-source list inside it), so request to run those outside the sandbox.
+      5. If "My request" below contains a specific instruction, carry it out directly; if it is blank, read my current configuration first, confirm you are ready, and ask what CapsLock shortcuts or settings I want to add or change.
       """
       let requestLine = filledRequest.map { "My request: \($0)" } ?? "My request: "
       return header + "\n\n" + requestLine

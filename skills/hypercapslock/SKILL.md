@@ -85,6 +85,11 @@ Syntax: `"<BIN>" cli <subcommand> [--data-dir <dir>] [--json]`
 | `cli install-skill [--target all\|claude\|codex\|cursor\|antigravity\|windsurf\|cline\|copilot]` | Installs the bundled skill into `~/.agents/skills/hypercapslock` and symlinks it into local coding agents. |
 | `cli prompt [--lang zh\|en]` | Prints the localized AI bootstrap prompt with runtime paths for this Mac. |
 
+### Sandboxes
+If your shell commands run in a sandbox (Codex does by default; Cursor and Claude Code can), reading works there: this file, the YAML files, backups, and `cli info`, `list-keys`, `list-builtins`, `validate`, `backups`, `prompt`. Inside a sandbox `cli info` cannot see the running app and says "unknown", and `cli validate` skips the installed-app and input-source checks.
+
+`cli apply`, `reload`, `rollback`, `install-skill` and `list-input-sources` refuse inside a sandbox with a message and change nothing: the first four write outside your workspace and signal the running app, and inside a sandbox macOS hides some input methods. Run them outside the sandbox: in Codex request escalated permissions for that one command; elsewhere ask the user to approve running it unsandboxed. Do not get around it by editing the YAML in place.
+
 ---
 
 ## Step-by-Step Golden Workflow
