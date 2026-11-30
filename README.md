@@ -1,3 +1,5 @@
+
+
 <h1 align="center">
   <img src="./docs/assets/logo.png" alt="HyperCapslock" width="136" /><br/>
   HyperCapslock
@@ -260,7 +262,7 @@ open HyperCapslock.xcodeproj   # Cmd+R to build & run
 ### Build
 
 ```bash
-xcodebuild -project HyperCapslock.xcodeproj -scheme HyperCapslock -configuration Release build
+xcodebuild -project HyperCapslock.xcodeproj -scheme HyperCapslock -configuration Release -destination 'platform=macOS' build
 ```
 
 ## Troubleshooting
