@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      machine:
+        description: "Runner label. Leave it as it is to build on GitHub's machines."
+        type: string
+        default: macos-26
 
 permissions:
   contents: write
@@ -19,7 +24,8 @@ env:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Only a manual run can name another runner.
+    runs-on: ${{ inputs.machine || 'macos-26' }}
     steps:
       - uses: actions/checkout@v4
 
